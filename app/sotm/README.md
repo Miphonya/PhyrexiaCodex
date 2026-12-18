@@ -1,12 +1,32 @@
 # šotm
 
-Gestionnaire personnel de cartes Magic: The Gathering, statique, local-first et sans compte. Interface française inspirée de la porcelaine et des architectures biomécaniques, sous le nom humain **šotm**, avec l’emblème original et le nom phyrexian affiché en image (`public/app/sotm/wordmark.svg`), comme avant l’essai de police. Ce SVG est l’adaptation vectorielle précédemment utilisée, et non le fichier image original joint. Le nom accessible et le remplacement en cas d’image indisponible restent **šotm**.
+**šotm** is a personal Magic: The Gathering collection and deck manager. It is a static, local-first web application with no account required.
 
-## Développement
+The French-language interface features light and dark porcelain themes inspired by biomechanical architecture. The application uses its original emblem alongside a Phyrexian wordmark (`public/app/sotm/wordmark.svg`). The wordmark is the previously used vector adaptation, rather than the original supplied image. The accessible name and image fallback remain **šotm**.
 
-Node.js 22.12+ ou 24, npm.
+## Features
 
-Depuis la racine du dépôt :
+- **Collection management:** Track individual printings, quantities, languages, finishes, conditions, signatures, alterations, and notes.
+- **Set tracking:** Browse sets, follow completion progress, and identify missing printings.
+- **Card search and bulk import:** Search Scryfall or add multiple cards from a formatted list.
+- **Deck management:** Build decks independently of your collection, check supported format rules, and optionally include deck cards in collection totals.
+- **Trading:** Automatically identify duplicate copies available for trade or manage trade quantities manually.
+- **Pricing:** View indicative card values in CHF, EUR, or USD.
+- **Local storage:** Keep your collection and preferences in your browser, with JSON backup and restore support.
+- **Responsive interface:** Use the application on desktop or mobile, with keyboard navigation and reduced-motion support.
+
+> Photo capture, image import, OCR, and the optional enhanced recognition mode are currently disabled. Their source modules are retained for potential future development.
+
+## Getting started
+
+### Requirements
+
+- Node.js 22.12+ or 24
+- npm
+
+### Local development
+
+From the repository root:
 
 ```sh
 cd app/sotm
@@ -16,184 +36,373 @@ npm test
 npm run build
 ```
 
-Les tâches cloud utilisent le checkout existant ; aucun worktree supplémentaire n’est nécessaire.
+Cloud development tasks use the existing checkout; no additional Git worktree is required.
 
-## Hébergement public
+### GitHub Pages deployment
 
-Le code source et les outils sont dans `app/sotm/` ; seul `index.html` reste à la racine, avec les métadonnées Git/GitHub. Le workflow `.github/workflows/deploy.yml` vérifie les tests et compile depuis `app/sotm`, puis publie le contenu de `app/sotm/dist` sur GitHub Pages à chaque push sur `main`. Il fournit aussi une archive téléchargeable `sotm-site`.
+The application source and tooling are located in `app/sotm/`. Only `index.html` and Git/GitHub metadata remain at the repository root.
 
-Dans le dépôt GitHub, ouvrir **Settings → Pages → Build and deployment**, puis choisir **GitHub Actions** comme source. Dans **Actions → Validate and deploy Pages**, suivre l’exécution ou cliquer sur **Run workflow** avec la branche `main`. Après réussite, le site est accessible à `https://miphonya.github.io/PhyrexiaCodex/`. Aucun dossier source ni branche `gh-pages` n’est à sélectionner : le workflow publie les fichiers compilés.
+The workflow at `.github/workflows/deploy.yml` runs the tests, builds the application from `app/sotm`, and publishes `app/sotm/dist` to GitHub Pages on every push to `main`. It also provides a downloadable `sotm-site` build artifact.
 
-Pour publier sur un autre hébergeur statique, exécuter `npm run build` depuis `app/sotm`, puis copier **le contenu** de `app/sotm/dist/` à l’emplacement voulu :
+1. In the GitHub repository, open **Settings → Pages → Build and deployment**.
+2. Select **GitHub Actions** as the deployment source.
+3. Open **Actions → Validate and deploy Pages** to monitor the workflow, or select **Run workflow** on the `main` branch.
+
+Once deployment succeeds, the application is available at:
+
+https://miphonya.github.io/PhyrexiaCodex/
+
+No source directory or `gh-pages` branch needs to be selected. GitHub Actions publishes the compiled files.
+
+### Alternative static hosting
+
+Run `npm run build` from `app/sotm`, then publish the **contents** of `app/sotm/dist/` to your preferred static host.
 
 ```text
 index.html
-sw.js                 # petit chargeur nécessaire au cache hors ligne de l’index
+sw.js                 # Root service worker loader for offline navigation
 app/sotm/
-  assets/             # JavaScript et CSS compilés
+  assets/             # Compiled JavaScript and CSS
   logo.svg
   wordmark.svg
   favicon.svg
   fonts/
   ocr/
-  sw.js               # code principal du service worker
+  sw.js               # Main service worker
 ```
 
-Le `sw.js` de racine est une exception technique pour l’ouverture hors ligne : sans en-tête `Service-Worker-Allowed` personnalisé sur l’hébergeur, un worker placé seulement dans `app/sotm/` ne peut pas contrôler l’index de racine. La base relative et le routage par hash permettent une publication à la racine d’un domaine ou dans un sous-dossier. Ne pas publier le code source tel quel : l’index source contient une entrée TypeScript que Vite doit compiler. Pour le développement, `npm run dev` sert directement l’index source à la racine.
+The root-level `sw.js` is required so the service worker can control the root index for offline access. Without a custom `Service-Worker-Allowed` response header, a service worker located only in `app/sotm/` cannot control the root index.
 
-Une collection existante reste disponible si l’origine (protocole, domaine et port) reste la même. Pour changer de domaine ou d’hébergeur, exporter puis réimporter les données JSON.
+Relative asset paths and hash-based routing support deployment at either a domain root or a subdirectory. Do not publish the raw source files: the source index references a TypeScript entry point that must be compiled by Vite. During development, `npm run dev` serves the source index directly from the repository root.
 
-Ne jamais ajouter de sauvegarde personnelle, de jeton ou de fichier `.env` contenant des secrets au dépôt public. Il n’existe aucun secret requis et aucune clé Cardmarket côté client. Un dépôt public n’expose pas les données IndexedDB des visiteurs. Les appels Scryfall, ses images et le taux de change sont néanmoins des requêtes externes ; ce n’est pas une application dépourvue de toute communication réseau.
+Existing collection data remains available as long as the origin (protocol, hostname, and port) remains unchanged. Export and reimport a JSON backup before moving to another origin.
 
-## Données et architecture
+## Application guide
 
-- `src/schemas/models.ts` : types stricts et validation Zod. Les lots possèdent un UUID stable et des caractéristiques indépendantes : impression Scryfall, langue, finition, état, signature, altération et notes.
-- `src/db` : Dexie/IndexedDB, lots, catalogue, préférences et cache. Le Trade est un champ du lot, jamais une seconde collection.
-- `src/services` : Scryfall indépendant de React, file de requêtes espacées de 120 ms, pagination, reprise limitée des HTTP 429/5xx, cache périssable et fournisseur de prix EUR/USD et conversion CHF datée.
-- `src/pages` : extensions, détail de set, collection globale, ajout assisté et paramètres.
-- `src/components` : composants de collection et de lots, capture caméra, primitives UI shadcn adaptées avec Radix Dialog et CVA.
-- `src/stores` : état UI Zustand ; TanStack Query orchestre le chargement API et Dexie conserve les données.
-- `src/styles.css` : tokens CSS de couleurs, typographie, raretés, surfaces, focus et transitions. Tous les écrans partagent ces composants. Thèmes porcelaine clair et sombre, navigation mobile, clavier et réduction des animations.
+### Initial setup and preferences
 
-Les lots ne sont fusionnés explicitement que si toutes leurs caractéristiques, notes comprises, concordent. Les quantités physiques et Trade sont alors additionnées dans une transaction. Une modification Trade seule n’affecte jamais la quantité possédée.
+On the first launch in a browser, a five-step onboarding flow explains local storage and catalogue requests, and lets the user choose the theme, currency, and default language for new copies. Preferences are saved together in the final step.
 
-## Sauvegardes
+Completed onboarding does not reappear on reload. Users upgrading from earlier versions complete the new onboarding once while retaining their existing collection and settings. Importing an older backup does not restart completed onboarding.
 
-Dans Paramètres, exporter le JSON régulièrement : effacer les données du navigateur, changer d’origine ou d’appareil ne transfère pas la collection. L’export contient le schéma version 1, les lots, les decks, les préférences et les extensions suivies. Les decks embarquent leurs instantanés Scryfall (avec les URL des images), pas les fichiers image ni le catalogue complet.
+French is the default language for newly added copies. This preference is preselected in the card editor and applied to bulk imports. It does not change existing copies or the names and images supplied by Scryfall. Physical card language and catalogue language are independent; each owned lot can be edited individually.
 
-L’import valide le document entier avant une transaction. La fusion fait un upsert par UUID : un réimport n’additionne pas les quantités et la version avec `updatedAt` le plus récent est conservée. Les lots avec des UUID différents restent distincts. Le remplacement complet nécessite une confirmation explicite. Les métadonnées manquantes après restauration peuvent être récupérées depuis « Toutes mes cartes » ; les lots restent visibles sans ces métadonnées.
+CHF is the default currency, with EUR and USD also available. Currency is selected during onboarding or in Settings, not in the top navigation bar.
 
-## Cache et hors ligne
+### Collection and set tracking
 
-Les données IndexedDB déjà chargées peuvent être consultées sans réseau. En production HTTPS, un service worker garde le shell et les ressources JS/CSS de l’application pour permettre une réouverture hors ligne après une première visite réussie. Les processus de développement et les permissions caméra ne sont pas persistants.
+The set list is provided by Scryfall. Set progress compares the number of distinct owned printings with the set's Scryfall `card_count`, rather than counting unique Oracle cards. The denominator may include variants or products excluded by the paper-card filter, so this metric represents catalogue coverage rather than a universal definition of set completion.
 
-Le cache des réponses API est limité à environ 25 Mo et évincé par ancienneté, avec une rétention maximale de 90 jours. Le catalogue garde au maximum 15 000 impressions non protégées par des lots possédés ; les cartes possédées sont conservées, ce qui peut dépasser cette limite. Les métadonnées de set se rafraîchissent selon le délai configuré et le catalogue d’un set selon le plus court des délais catalogue/prix. Les résultats de recherche restent en cache 24 h. Le bouton « Actualiser les prix » recharge les impressions possédées par groupes de 75.
+The **Tracked sets only** preference is persisted in IndexedDB across navigation and reloads. Within a set, missing printings are dimmed and marked as missing. The ownership filter supports all, owned, and missing cards.
 
-Les images utilisent le cache HTTP du navigateur ; elles ne sont pas systématiquement stockées dans IndexedDB et leur disponibilité hors ligne n’est pas garantie. Le shell conserve au maximum 50 ressources. Vider le cache du catalogue ne supprime jamais les lots ou les préférences. Le quota réel dépend du navigateur, et une demande de stockage persistant est proposée dans les paramètres.
+Set catalogues use natural collector-number ordering (`1`, `2`, `10`, `10a`). The primary controls are search, ownership, rarity, and sorting; colour and type are available under additional filters.
 
-## API externes et limites
+The global collection view displays the set filter with each set's name and code. In search results, the set filter is available under advanced options when multiple sets are present. It is hidden when browsing a single set. Finish is an attribute selected during card entry, not a standalone filter.
 
-Domaines requis : `api.scryfall.com`, `cards.scryfall.io`, `svgs.scryfall.io` ; `cdn.jsdelivr.net` pour le taux EUR → CHF.
+### Card search and editing
 
-La liste des extensions provient de Scryfall ; le compteur affiche les impressions distinctes possédées rapportées au `card_count` du set, et non le nombre de cartes Oracle uniques. Ce dénominateur peut inclure des variantes ou des produits qui ne figurent pas dans le filtre papier : il s’agit d’un indicateur de catalogue, pas d’une définition universelle de complétion.
+Search supports Scryfall query syntax, autocomplete, printing selection, and pagination. Filters apply to the currently loaded results. To select a specific localized printing, use a query such as `lang:fr`.
 
-La recherche supporte la syntaxe Scryfall, l’autocomplétion, les impressions et le chargement des pages suivantes. Les filtres s’appliquent aux résultats chargés. Les lots peuvent indiquer leur langue ; la recherche `lang:fr` permet de choisir explicitement une impression localisée. Les prix sont indicatifs, datés dans le catalogue local, et ne reflètent pas l’état, les signatures ou les altérations. Les prix etched sont indisponibles si Scryfall ne fournit pas de champ EUR adapté. Aucun prix manquant n’est inventé.
+In the card search, selecting a card image opens the add form. In a set or the global collection, selecting an owned printing opens its lots for editing or confirmed deletion; selecting a missing printing opens the add form. The dedicated add (+) button remains available, and card images are keyboard-accessible.
 
-Fonction en pause, conservée dans les sources : une caméra ou une image JPEG/PNG/WebP fournissait une photo temporaire à Tesseract.js, exécuté dans un Web Worker local. Les modèles français et anglais sont fournis par le site. Le texte reconnu doit être vérifié et corrigé avant une recherche Scryfall, puis l’impression et l’ajout doivent être confirmés manuellement. Scryfall ne reconnaît aucune image : seuls les champs de recherche validés lui sont envoyés. Le recadrage manuel et un fournisseur Cardmarket officiel ne sont pas intégrés. Il n’y a ni scraping ni synchronisation distante.
+Double-faced cards may have type information only on their individual faces. The type filter accounts for this without requiring a top-level type field.
 
-Magic: The Gathering et les images de cartes appartiennent à Wizards of the Coast. Données et images fournies par Scryfall. Application indépendante, non affiliée à ces sociétés.
+The Add / Scan screen currently supports two methods: **By name** and **By list**. Only the active form is displayed, and the last-used method is persisted in local preferences and backups. A previously saved photo-mode preference now falls back to By name without changing any existing lots.
 
-## Vérification
+Deleting a lot from a card's details closes both the confirmation and its parent management dialog, preventing stacked overlays or blocked navigation. When lot management is displayed directly on the page, only the confirmation closes.
 
-`npm test` exerce les contraintes des lots, le Trade, la compatibilité de fusion, la progression par impression, la validation des imports, le réimport idempotent, la conservation des données au nettoyage, les prix absents, les images recto verso, les erreurs API, la pagination et le cache hors ligne. `npm run build` vérifie les types TypeScript et produit les ressources statiques.
+### Bulk card import
 
-### Validation de cette implémentation
-
-Les 44 tests Vitest et la compilation de production ont passé. Un parcours navigateur sur les véritables réponses Scryfall a chargé les 479 impressions papier de ONE (pagination incluse), leurs images, une recherche « Elesh Norn set:one », et la mise à jour des prix via `/cards/collection`. Ajout de trois exemplaires, édition de la quantité Trade, thèmes, export, réimport sans doublon, absence de débordement mobile et rechargement hors ligne de la production ont été vérifiés sans exception JavaScript.
-
-Dans la machine cloud, le navigateur automatisé ne fait pas confiance au certificat du proxy. Le parcours réel a donc utilisé un adaptateur de test relayant les requêtes par `curl`, avec validation TLS et certificats système conservés. Les réponses provenaient de Scryfall, sans fixtures. Cet adaptateur ne fait pas partie de l’application ; les visiteurs utilisent directement `fetch` dans leur navigateur. La capture caméra réelle nécessite un appareil et une autorisation utilisateur ; elle n’a pas été validée sur du matériel physique. La publication GitHub Pages utilise le contenu du dossier compilé.
-
-## Devises, suivi et ajout par liste
-
-Le sélecteur des paramètres propose CHF (par défaut), EUR et USD ; il n’apparaît pas dans la barre supérieure. La devise est aussi choisie lors de la première configuration. EUR/USD utilisent les champs Scryfall de la finition demandée ; CHF convertit le prix EUR avec le taux quotidien de la Currency API de Fawaz Ahmed distribuée via jsDelivr. La source, la date et le taux figurent dans les paramètres. Le taux est conservé dans les préférences et dans les sauvegardes ; les données sont rafraîchies au maximum une fois par 24 heures, sauf demande explicite. Hors ligne ou en cas d’erreur, le dernier taux est conservé et son ancienneté signalée. Sans taux ou prix fiable, le résultat est N/A. Les totaux et le tri par valeur utilisent la devise sélectionnée.
-
-Le bouton « Extensions suivies uniquement » est mémorisé dans IndexedDB : navigation et rechargement ne le réinitialisent pas. Dans le détail d’une extension, les impressions non possédées sont grisées et marquées « Manquante ». Le filtre « Possession » propose toutes, possédées et manquantes.
-
-Dans Ajouter / Scanner, collez une carte par ligne :
+In Add / Scan, paste one card per line using the following format:
 
 ```text
 1 Elesh Norn, Mother of Machines (ONE) 10 *F*
 2 Elesh Norn, Mother of Machines (ONE) 10
 ```
 
-`*F*` signifie foil, `*E*` etched ; l’absence de marqueur signifie non-foil. Les astérisques échappés `\*F\*` sont également acceptés. Les impressions sont résolues par extension et numéro en appels groupés de 75 maximum (les impressions anglaises déjà en cache sont réutilisées). L’aperçu vérifie le nom et la disponibilité de la finition. Une erreur bloque tout l’ajout. Choisissez un état commun, puis confirmez : chaque ligne crée un lot avec la langue par défaut choisie dans les paramètres, sans signature ni altération et avec une quantité d’échange manuelle initiale à zéro ; les doublons sont calculés automatiquement si le réglage est actif. Maximum 1 000 lignes par analyse. Une même confirmation ne peut pas être exécutée deux fois ; analyser à nouveau une liste crée volontairement de nouveaux exemplaires. Pour restaurer une sauvegarde sans doublons, utilisez l’import JSON des paramètres.
+- `*F*`: foil
+- `*E*`: etched foil
+- No marker: non-foil
 
-Les anciennes préférences et sauvegardes version 1 reçoivent automatiquement les nouveaux paramètres par défaut sans effacer la collection.
+Escaped markers such as `\*F\*` are also accepted.
 
-## Première configuration et interface simplifiée
+Printings are resolved by set code and collector number in batches of up to 75, reusing cached English printings where available. The preview validates the card name, printing, and requested finish. Any error prevents the entire import.
 
-Au premier lancement de cette version sur un navigateur, cinq étapes présentent le fonctionnement local, permettent de choisir apparence, devise et langue des nouveaux exemplaires, puis expliquent le stockage local et les requêtes de catalogue. Les choix sont enregistrés ensemble à la dernière étape. Une fois terminé, l’onboarding ne réapparaît pas après un rechargement. Les utilisateurs des versions précédentes passent une fois par ce nouvel accueil en conservant leurs lots et leurs paramètres existants. Importer une ancienne sauvegarde ne relance pas un onboarding déjà terminé.
+The importer accepts canonical English names, official French names, and translations in the application's configured default language. When a name differs from the canonical name, Scryfall translations are fetched in batches of ten printings and checked against the supplied name, set, collector number, and Oracle identity. Verified aliases are cached for 30 days for offline reuse. Approximate matches are never accepted automatically.
 
-La langue des nouveaux lots est réglable dans les paramètres (français par défaut), présélectionnée dans l’éditeur et appliquée aux listes. Elle ne change ni les lots existants, ni les noms ou images Scryfall ; les exemplaires physiques et le catalogue ont des langues distinctes. L’éditeur permet de modifier la langue pour un lot précis.
+Select a shared card condition and confirm the import. Each line creates an owned lot using the configured default language, with no signature or alteration and an initial manual trade quantity of zero. Automatic duplicate detection is applied when enabled.
 
-Le détail d’une extension trie par numéro de carte avec un ordre naturel (`1`, `2`, `10`, `10a`). Les contrôles visibles se limitent à la recherche, la possession, la rareté et le tri. Couleur et type restent accessibles dans « Plus de filtres ». Le filtre d’extension est directement visible dans Toutes mes cartes, avec le nom et le code de chaque extension. Dans les recherches, il reste dans les options avancées lorsqu’il y a plusieurs éditions. Il n’est pas affiché dans le catalogue d’une extension unique. Aucun filtre de finition n’est affiché ; la finition reste un attribut modifiable à l’ajout. La barre d’ajout propose Nom → Lot. Un seul formulaire est affiché à la fois et la dernière méthode utilisée est conservée dans les préférences locales et les sauvegardes.
+Each analysis supports up to 1,000 lines. An individual confirmation cannot be submitted twice; analyzing the same list again intentionally creates new copies. To restore a backup without duplicating quantities, use JSON import in Settings instead.
 
-La page Échanges affiche les exemplaires disponibles. Le mode automatique est activé par défaut : une copie par couple extension + numéro de collection est conservée, en priorité foil ou etched ; à finition égale, le lot le plus ancien est conservé. Les autres exemplaires sont proposés à l’échange, langues et états confondus. Deux cartes portant le même nom mais des numéros ou extensions différents restent distinctes (notamment les terrains normaux et full art). Les numéros alphanumériques sont conservés intégralement, sans conversion numérique. Les entrées de decks ne sont pas proposées, même lorsqu’elles sont comptées dans la vue de collection. Le mode automatique est un calcul de vue : les quantités manuelles stockées sont préservées et réapparaissent si l’option est désactivée dans les paramètres.
+### Trading
 
-## Ajout par photo et OCR local (historique, en pause)
+The Trades page displays copies available for trade. Automatic duplicate detection is enabled by default and retains one copy per unique combination of set and collector number, regardless of language or condition.
 
-`npm ci` exécute `scripts/prepare-ocr.mjs` : il copie le worker, les quatre variantes du cœur WebAssembly et les modèles français/anglais des paquets npm verrouillés vers `public/app/sotm/ocr/` (dossier généré et ignoré par Git). La compilation les inclut dans `dist/app/sotm/ocr/`. Aucune clé ni dépendance à un service de reconnaissance externe n’est nécessaire pour le mode Base. Les fichiers occupent environ 21 Mo dans le site compilé ; le navigateur ne charge que le cœur adapté à son appareil et les deux modèles au premier usage.
+The retained copy is chosen as follows:
 
-Dans Ajouter / Scanner, les trois boutons Nom, Photo et Lot changent la méthode active et mémorisent ce choix. Photo précède Lot ; on peut importer une image ou ouvrir la caméra. La lecture affiche son avancement et peut être annulée. Le worker OCR est terminé après lecture ou annulation ; la caméra est arrêtée lorsqu’on quitte cette méthode. Les photos ne sont pas enregistrées par šotm dans IndexedDB, dans les sauvegardes ou sur un serveur. Le mode + facultatif transmet uniquement la photo sélectionnée au fournisseur après confirmation explicite.
+1. Prefer foil or etched copies.
+2. For equivalent finishes, retain the oldest lot.
+3. Offer the remaining copies for trade.
 
-L’OCR propose un nom et, lorsqu’ils sont lisibles, un numéro et un code d’extension. Ce sont des suggestions faillibles, notamment pour les reflets, les photographies inclinées, les traitements foil et les cadres alternatifs. Les modèles couvrent le français et l’anglais, pas l’écriture phyrexiane ni toutes les langues de cartes. Le score indique la confiance du moteur sur le texte, pas une certitude d’identification. L’utilisateur peut tout corriger ; une recherche explicite sur Scryfall précède toujours l’ajout manuel d’un lot. La reconnaissance visuelle du mode + reste également une proposition à vérifier.
+Cards with the same name but different collector numbers or sets remain distinct, including regular and full-art basic lands. Alphanumeric collector numbers are preserved without numeric conversion. The calculation prioritizes the set and collector number from the printing's Scryfall metadata over potentially outdated values stored in a lot. Double-named cards count as a single copy.
 
-En production, les ressources OCR utilisées sont conservées dans un Cache Storage séparé, limité à 12 fichiers statiques ; aucune photo personnelle n’y est mise. La lecture peut donc fonctionner hors ligne après un premier chargement complet. Les résultats Scryfall non encore chargés et les images de catalogue nécessitent toujours une connexion. Vider les données du site supprime ces ressources et la collection locale ; exportez vos sauvegardes.
+Deck entries are excluded from trading, even when included in collection totals. Automatic trade suggestions show the total quantity of the printing and a breakdown of the affected lots. Manual trade markings are explicitly identified.
 
-Le changement de nom conserve volontairement l’identifiant IndexedDB historique `phyrexian-vault` et le schéma de sauvegarde version 1, afin de retrouver les collections existantes à la même origine. Le dépôt et le chemin GitHub Pages ne sont pas renommés.
+The `autoTradeDuplicates` preference defaults to `true`, including for older settings. When enabled, add and edit forms show an automatic preview and disable the manual trade field. Duplicate suggestions are recalculated immediately after additions, bulk imports, quantity changes, and deletions, without modifying owned quantities or deck assignments.
 
-Le parcours navigateur a exécuté le vrai moteur sur l’image non modifiée d’Elesh Norn, identifié son nom, puis testé la correction et la recherche réelle Scryfall avant ajout explicite. La lecture a été répétée avec succès hors ligne après rechargement. Le test a aussi vérifié les trois méthodes, leur persistance, l’arrêt d’une caméra simulée et le fonctionnement sous `/PhyrexiaCodex/`. Une caméra physique de téléphone ou Mac reste à vérifier sur l’appareil de l’utilisateur.
+Automatic trading is a derived view, not a separate collection. Stored manual quantities are preserved and become editable again when automatic detection is disabled. Changing a trade quantity alone never changes the quantity owned.
 
-## Capture photo en pause
+### Bulk editing
 
-La capture caméra, l’import photo, l’OCR et le mode + ne sont plus accessibles dans l’interface. Aucun réglage de clé ou de fournisseur n’est affiché. L’ajout propose uniquement « Par nom » et « Par lot », avec mémorisation de la dernière méthode. Une ancienne préférence « photo » ouvre désormais « Par nom » sans modifier les lots existants. Les modules de reconnaissance restent dans les sources pour une éventuelle reprise, mais ne sont plus importés par les pages.
+In the global collection and individual set catalogues, **Select cards** enables selection checkboxes for owned printings. Selecting a card image also toggles its selection. **Select all (displayed cards)** respects active filters. Selected cards that become hidden remain selected, and their count is displayed. Missing cards cannot be selected.
 
-Scryfall fournit le catalogue et les prix ; seules les recherches nécessaires lui sont transmises. La collection et les réglages restent dans IndexedDB. Les vérifications de cette révision couvrent les extensions et la recherche réelle d’Elesh Norn, les deux méthodes d’ajout et le rendu entre 320 et 1 440 pixels. Le signalement de connexion Scryfall n’a pas pu être reproduit dans cet environnement.
+The bulk-edit dialog previews the selected printings, affected collection lots, and affected deck entries when deck counting is enabled. Only explicitly selected fields are updated:
 
-## Mobile et réinitialisation
+- Language, finish, and condition
+- Quantity per lot or deck entry
+- Signature, alteration, and notes
+- Manual trade quantity, when automatic trading is disabled (collection lots only)
 
-L’interface mobile privilégie les zones tactiles, des champs de taille lisible sans zoom forcé, un en-tête compact, une navigation basse flottante avec marges de zone sûre, des extensions présentées en cartes horizontales et des dialogues en panneaux bas. Dans Toutes mes cartes, la gestion détaillée des lots reste accessible dans « Gérer mes exemplaires » pour laisser la grille au premier plan. Le nom phyrexian et l’ancien emblème sont des éléments distincts ; l’image du nom remplace l’essai de police.
+All other attributes remain unchanged. Reducing an owned quantity also caps the existing manual trade quantity.
 
-Les paramètres permettent de réinitialiser la collection locale. Le dialogue propose d’abord un export JSON et exige une confirmation explicite avant l’effacement. Une transaction supprime lots (y compris Trade), catalogue, réponses API et préférences ; la clé de l’onglet et les données de requêtes en mémoire sont aussi oubliées. Le cache OCR est nettoyé lorsque le navigateur le permet, mais le shell statique est conservé pour pouvoir afficher l’onboarding même hors ligne. L’onboarding recommence ensuite. Les autres appareils et le compte API du fournisseur ne sont pas modifiés ; une clé oubliée par l’app n’est pas révoquée chez le fournisseur.
+All affected records are validated before writing in a single IndexedDB transaction. An unavailable finish, a commander quantity other than one, or an excessive trade quantity cancels the entire operation. Editing deck entries never creates additional collection lots, and records deleted after the dialog was opened are not recreated.
 
-## Actions sur les cartes
+### Mobile interface
 
-Dans la recherche d’ajout, cliquer sur l’image ouvre le formulaire d’ajout. Dans une extension ou Toutes mes cartes, cliquer sur une impression possédée ouvre ses lots pour les modifier ou les supprimer après confirmation ; une carte manquante ouvre l’ajout. Le bouton + reste disponible. Les images sont aussi accessibles au clavier. Les cartes réversibles Scryfall peuvent porter leur type uniquement sur leurs faces : le filtre utilise ces types sans supposer un champ principal présent.
+The mobile layout uses touch-friendly controls, readable input fields without forced zoom, a compact header, floating bottom navigation with safe-area spacing, horizontal set cards, and bottom-sheet dialogs.
 
-## Decks
+In the global collection, detailed lot management is available through the **Manage my copies** action, keeping the card grid prominent.
 
-L’onglet Decks crée des listes stockées indépendamment pour Commander, Standard, Pioneer, Modern, Legacy, Vintage, Pauper, Duel Commander et Brawl Standard (60 cartes). Une migration IndexedDB version 2 ajoute la table `decks` sans toucher aux lots existants. Chaque entrée conserve ses propres métadonnées Scryfall : aucun ajout au deck ne crée de lot ni ne remplit le catalogue de collection. Le nettoyage du catalogue préserve les decks ; la réinitialisation les efface.
+The primary navigation order is Collection → Decks → Trades → Scan. Settings is separated at the bottom on desktop and remains accessible through mobile navigation. The Phyrexian wordmark is displayed independently of the original emblem, replacing the earlier experimental font.
 
-Le commandant est choisi séparément et fournit la couverture du deck. Un second commandant peut être ajouté pour les capacités compatibles (Partner, Partner with, Friends forever, Choose a Background, Doctor’s companion) ; la première carte fournit l’image. Les quantités se modifient dans la liste, les retraits et la suppression du deck demandent confirmation. Les formats construits ont une réserve. Le changement de format conserve la liste et déplace les commandants vers le principal si le nouveau format n’en utilise pas. Export texte de la liste et notes locales disponibles.
+## Deck management
 
-La recherche en haut de l’accueil Decks filtre tous les decks contenant le nom saisi, sans tenir compte de la casse ni des accents : principal, commandants et réserve sont inclus. La recherche Scryfall du sélecteur de cartes accepte aussi sa syntaxe habituelle (`!"Plains"`, par exemple).
+### Supported formats and deck organisation
 
-Le contrôle de légalité utilise les statuts `legalities` Scryfall enregistrés avec chaque carte, le nombre de cartes, les quantités par identité Oracle entre impressions et zones, les restrictions Vintage, les exceptions explicites de quantité, les terrains de base, la réserve, l’éligibilité générale des commandants et leur identité couleur. Les règles manquantes sont signalées. « Actualiser les règles » recharge les cartes en lots de 75 sans écraser une modification concurrente du deck. Ce contrôle ne remplace pas une homologation : compagnons, cartes bannies uniquement comme commandant selon un format, interactions ou exceptions particulières restent à vérifier. L’ancienneté des instantanés est indiquée.
+Decks are stored independently of the collection. Supported formats include:
 
-Le bracket Commander est **déclaré par l’utilisateur**, jamais certifié automatiquement. La liste `is:gamechanger` est téléchargée à la demande depuis Scryfall, datée et conservée localement : repères de 0 en brackets 1/2, au plus 3 en bracket 3. L’app demande une revue des combos précoces, enchaînements de tours et déni massif de terrains ; ces questions ne couvrent pas tous les critères du cadre. Les alertes ne déterminent pas le niveau réel d’un deck. Référence : [présentation officielle des brackets](https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta). La documentation Wizards était inaccessible depuis le réseau de développement ; la liste réelle Scryfall et ses statuts ont été vérifiés, mais pas une certification des critères actuels de Wizards.
+- Commander
+- Standard
+- Pioneer
+- Modern
+- Legacy
+- Vintage
+- Pauper
+- Duel Commander
+- Standard Brawl (60 cards)
 
-L’export JSON inclut les decks avec leurs instantanés. Les anciennes sauvegardes version 1 restent importables ; en fusion, elles ne suppriment pas les decks. Les UUID évitent les doublons, les dates arbitrent les versions et le document entier est validé avant toute écriture. Un remplacement complet supprime les lots et decks actuels avant restauration.
+IndexedDB schema version 2 introduces a `decks` table without modifying existing collection lots. Every deck entry retains its own Scryfall metadata snapshot. Adding cards to a deck does not create collection lots or populate the collection catalogue. Clearing the catalogue cache preserves decks; a complete local reset removes them.
 
-### Comptage des decks dans la collection
+The commander is selected separately and supplies the deck cover image. A second commander may be added for compatible abilities, including Partner, Partner with, Friends forever, Choose a Background, and Doctor's companion. The first commander provides the cover.
 
-L’interrupteur « Compter les cartes des decks dans la collection » apparaît uniquement dans Paramètres. Il pilote la même préférence locale `includeDeckCards`, désactivée par défaut, conservée au rechargement et dans les exports JSON. Les anciennes sauvegardes reçoivent `false`.
+Card quantities can be edited directly in the deck list. Removing an entry or deleting a deck requires confirmation. Constructed formats support a sideboard. Changing the format preserves the list and moves commanders to the main deck if the new format does not use them. Local notes and plain-text deck exports are also supported.
 
-Activé, il ajoute les quantités du principal, des commandants et des réserves à la vue de collection, aux totaux, à la valeur indicative et à la progression des extensions. Les copies déjà saisies dans les lots s’additionnent avec celles des decks ; une même carte dans plusieurs decks est comptée pour chaque liste. Les impressions restent distinctes, les identités Oracle servent au nombre de cartes différentes. Les lots restent physiquement séparés dans IndexedDB : aucune copie synthétique n’est sauvegardée comme lot. Les cartes de deck utilisent leur finition enregistrée pour l’estimation ; les anciennes entrées sans caractéristiques prennent les valeurs disponibles de leur impression (non-foil en priorité, langue de la carte, NM).
+The search field on the Decks home screen filters decks containing the entered card name, ignoring case and accents. It searches the main deck, commanders, and sideboard. The card picker's Scryfall search also supports standard query syntax, such as `!"Plains"`.
 
-Une carte visible grâce à un deck ouvre un accès vers son deck d’origine pour modifier ses quantités ou la retirer. Modifier ou supprimer une entrée du deck actualise la vue de collection lorsque le comptage est activé. Désactiver l’option masque ces quantités sans effacer les decks ni les lots. L’actualisation des prix depuis Toutes mes cartes recharge aussi les instantanés des decks quand ils sont inclus.
+A deck can be deleted from its card on the Decks home screen or from the top of its detail page. Deletion removes only the deck and any copies included through optional collection counting; directly owned collection lots remain unchanged.
 
-## Import de decks et caractéristiques
+### Card attributes and deck import
 
-Un clic sur une carte du sélecteur de deck ouvre une configuration avant ajout : quantité, langue (préférence de l’app par défaut), finition disponible, état, signature, altération et notes. Les commandants utilisent le même formulaire, avec quantité fixée à un. Le bouton Modifier de chaque entrée et Caractéristiques du commandant permettent une édition ultérieure. Les variantes d’une même impression sont séparées lorsque leurs caractéristiques diffèrent ; la légalité et les doublons du deck continuent à compter par identité Oracle, indépendamment de la finition ou langue.
+Selecting a card in the deck picker opens a configuration form before addition. The form supports quantity, language (using the application default initially), available finish, condition, signature, alteration, and notes. Commanders use the same form with their quantity fixed at one. Entry attributes and commander attributes can be edited later.
 
-Importer une liste depuis le deck utilise le même analyseur que l’ajout à la collection : `1 Elesh Norn, Mother of Machines (ONE) 10 *F*`, ou `*E*` pour etched. L’aperçu vérifie impression, nom et finition avant confirmation. La destination est le principal ou la réserve si le format l’autorise ; le commandant se choisit séparément. Langue, état, signature, altération et notes communs sont appliqués à l’import, puis modifiables par entrée. Les écritures sont atomiques et l’identifiant de l’aperçu empêche un double ajout. Aucun lot de collection ni métadonnée dans son catalogue n’est créé par cet import. Les caractéristiques sont conservées dans la sauvegarde JSON et la projection optionnelle de collection ; l’export texte conserve les marqueurs de finition.
+Entries representing the same printing remain separate when their attributes differ. Legality checks and duplicate limits continue to count by Oracle identity, regardless of language or finish.
 
-Le réglage d’échange automatique est enregistré sous `autoTradeDuplicates` (valeur par défaut `true`, y compris pour les anciens réglages). L’ajout et l’édition d’une carte de collection affichent un aperçu automatique et désactivent le champ manuel lorsque le réglage est actif. Désactivé, le champ est modifiable. Les doublons sont recalculés immédiatement après les ajouts unitaires ou en lot, changements de quantité et suppressions, sans modifier les quantités possédées ni les affectations aux decks.
+Deck list import uses the same parser as collection import:
 
-## Noms français et suppression des decks
+```text
+1 Elesh Norn, Mother of Machines (ONE) 10 *F*
+```
 
-L’import par liste accepte le nom anglais canonique, le nom français officiel et les traductions de la langue par défaut choisie dans l’app. En cas de nom différent du canonique, les traductions Scryfall sont recherchées par groupes de dix impressions puis comparées au nom saisi, à l’extension, au numéro et à l’identité Oracle. Les alias vérifiés sont mis en cache pendant 30 jours pour réutilisation hors ligne ; aucune carte approximative n’est acceptée automatiquement. La langue du lot reste celle choisie dans les réglages ou le formulaire d’import.
+Use `*E*` for etched foil or omit the marker for non-foil. The preview validates the printing, card name, and finish. The destination can be the main deck or, when supported by the format, the sideboard. Commanders must be selected separately.
 
-Une corbeille sur chaque deck à l’accueil et le bouton Supprimer le deck en haut de sa page ouvrent une confirmation. La suppression retire uniquement le deck et ses cartes comptées optionnellement ; les lots saisis directement dans la collection sont conservés.
+Shared language, condition, signature, alteration, and notes are applied during import and can later be edited per entry. Writes are atomic, and the preview identifier prevents duplicate confirmation. Imports do not create collection lots or add records to the collection catalogue.
 
-Les échanges utilisent en priorité l’extension et le numéro des métadonnées Scryfall de l’impression, plutôt qu’un ancien numéro éventuellement incorrect dans un lot. Les cartes à deux noms restent un seul exemplaire. Chaque proposition automatique affiche le total de l’impression et le détail des lots concernés ; un marquage manuel est explicitement identifié. La navigation principale est Collection → Decks → Échanges → Scan, avec Paramètres séparé en bas sur ordinateur et conservé dans la navigation mobile.
+Attributes are preserved in JSON backups and in the optional collection projection. Plain-text exports preserve finish markers.
 
-## Sélection et modification en masse
+### Format legality checks
 
-Dans Toutes mes cartes et le catalogue d’une extension, « Sélectionner des cartes » active les cases de sélection sur les impressions possédées. Cliquer sur une image sélectionne ou désélectionne aussi la carte. « Tout sélectionner (cartes affichées) » respecte les filtres ; les cartes sélectionnées puis masquées restent sélectionnées et leur nombre est indiqué. Les cartes manquantes ne sont pas sélectionnables.
+The legality checker uses the Scryfall `legalities` data stored with each card, together with:
 
-« Modifier la sélection » ouvre un aperçu des impressions, du nombre de lots de collection et, si leur comptage est activé, des entrées de decks concernées. Seuls les champs cochés changent : langue, finition, état, quantité par lot/entrée, signature, altération et notes. L’échange manuel est disponible uniquement si l’automatisation est désactivée et ne concerne pas les decks. Les autres caractéristiques restent intactes. Une quantité réduite borne les anciennes quantités d’échange manuelles.
+- Deck size and card-count limits across printings and zones, using Oracle identity
+- Vintage restrictions
+- Explicit card-count exceptions and basic land rules
+- Sideboard rules
+- General commander eligibility and colour identity
 
-Les validations de toutes les sources précèdent les écritures dans une transaction IndexedDB : une finition indisponible, une quantité de commandant différente de un ou une quantité d’échange excessive annule toute l’opération. Les modifications d’entrées de decks ne créent aucun lot supplémentaire. Les cartes supprimées entre l’ouverture du formulaire et son application ne sont pas recréées.
+Missing rule data is flagged. **Refresh rules** reloads card metadata in batches of 75 without overwriting concurrent deck edits. The age of the stored metadata snapshots is displayed.
 
-Après suppression d’un lot depuis la fiche d’une carte, la confirmation et la fenêtre de gestion parent se ferment ensemble, sans fond superposé ni blocage de la navigation. Dans la gestion des lots affichée directement sur la page, seule la confirmation se ferme.
+The checker is informational and does not constitute official deck validation. Companion rules, commander-specific bans in certain formats, individual interactions, and special exceptions may still require manual review.
+
+### Commander brackets
+
+Commander brackets are **self-declared by the user** and are never automatically certified.
+
+The `is:gamechanger` list is fetched from Scryfall on demand, timestamped, and stored locally. The application uses the following reference thresholds: zero Game Changers for brackets 1 and 2, and no more than three for bracket 3.
+
+The application prompts users to review early-game combos, chained extra turns, and mass land denial. These checks do not cover every bracket criterion, and their warnings do not determine a deck's actual bracket.
+
+Reference: [Official Commander Brackets announcement](https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta).
+
+The Wizards documentation was inaccessible from the development network during testing. The live Scryfall list and legality statuses were verified, but the application was not certified against the current official Wizards criteria.
+
+### Including deck cards in collection totals
+
+The **Count deck cards in collection** toggle is available exclusively in Settings. It controls the `includeDeckCards` preference, which defaults to `false` (including in older backups) and persists across reloads and JSON exports.
+
+When enabled, quantities from main decks, commanders, and sideboards contribute to collection views, total counts, indicative values, and set progress. Copies already recorded in owned lots are added to the deck quantities. The same card appearing in multiple decks is counted once per listed copy.
+
+Printings remain distinct, while Oracle identity is used to count unique cards. Collection lots remain physically separate in IndexedDB; no synthetic lots are written. Deck values use each entry's stored finish. For legacy entries without attributes, available printing defaults are used: non-foil where possible, the printing's language, and Near Mint (NM) condition.
+
+A card displayed through a deck links to its source deck for quantity changes or removal. Editing or removing a deck entry updates collection views whenever deck counting is enabled. Disabling the option hides the projected quantities without deleting any cards or decks.
+
+Refreshing prices from the global collection also refreshes deck metadata snapshots when deck counting is enabled.
+
+## Pricing and exchange rates
+
+Scryfall supplies indicative card prices. EUR and USD prices use the corresponding field for the requested finish. CHF prices are derived from EUR using the daily exchange rate provided by Fawaz Ahmed's Currency API, distributed through jsDelivr.
+
+The source, rate, and rate date are displayed in Settings. Exchange-rate data is persisted in local preferences and backups and is refreshed at most once every 24 hours unless the user explicitly requests an update.
+
+Offline or when a request fails, the most recent available rate is retained and its age is disclosed. If a reliable rate or price is unavailable, the displayed value is **N/A**. Missing prices are never fabricated. The selected currency is used for totals and value-based sorting.
+
+Prices are timestamped in the local catalogue and do not account for condition, signatures, or alterations. Etched foil prices remain unavailable when Scryfall does not provide an appropriate EUR field.
+
+## Data and architecture
+
+| Area | Implementation |
+| --- | --- |
+| `src/schemas/models.ts` | Strict TypeScript models and Zod validation. Lots have stable UUIDs and independent printing, language, finish, condition, signature, alteration, and note attributes. |
+| `src/db` | Dexie and IndexedDB for collection lots, decks, catalogue data, preferences, and caching. Trade quantity is an attribute of a lot, not a separate collection. |
+| `src/services` | React-independent Scryfall client, 120 ms request spacing, pagination, limited retries for HTTP 429/5xx responses, expiring caches, and price and currency conversion services. |
+| `src/pages` | Set browser, set details, global collection, decks, assisted card entry, and settings. |
+| `src/components` | Collection and lot components, retained camera modules, and adapted shadcn/ui primitives built with Radix Dialog and CVA. |
+| `src/stores` | Zustand for UI state, TanStack Query for API request orchestration, and Dexie for persistence. |
+| `src/styles.css` | Shared CSS tokens for colour, typography, rarity, surfaces, focus states, and transitions. |
+
+Lots can be explicitly merged only when every attribute matches, including notes. Owned and trade quantities are then added together within a transaction.
+
+The application deliberately retains the historical IndexedDB database identifier `phyrexian-vault` and version 1 backup schema to preserve existing collections at the same origin. The repository name and GitHub Pages path remain unchanged.
+
+## Backups, data retention, and privacy
+
+### JSON backup and restore
+
+Export a JSON backup regularly from Settings. Clearing browser data, changing origins, or switching devices does not transfer the existing collection automatically.
+
+A version 1 backup contains owned lots, decks, preferences, and tracked sets. Decks include their Scryfall metadata snapshots and image URLs, but not image files or the entire collection catalogue.
+
+The entire import document is validated before any transaction begins. Two restore modes are available:
+
+- **Merge:** Upsert records by UUID, preserving the record with the latest `updatedAt` timestamp. Reimporting the same backup does not increment quantities. Lots with different UUIDs remain distinct. Older backups that do not contain decks leave existing decks intact.
+- **Replace:** Remove the existing collection lots and decks before restoring the backup. This requires explicit confirmation.
+
+Older version 1 backups and preferences automatically receive defaults for new settings without erasing existing collection data. Missing metadata can be recovered from the global collection view after restoration; owned lots remain visible even without that metadata.
+
+### Offline access and cache limits
+
+Previously loaded IndexedDB data remains accessible without a network connection. In HTTPS production deployments, a service worker caches the application shell and compiled JavaScript and CSS, allowing the application to reopen offline after a successful initial visit. Development processes and camera permissions are not persisted.
+
+| Cached data | Retention and behaviour |
+| --- | --- |
+| API responses | Approximately 25 MB, evicted by age, with a maximum retention period of 90 days |
+| Catalogue printings | Up to 15,000 unprotected printings; owned printings are retained and may cause this limit to be exceeded |
+| Search results | 24 hours |
+| Set metadata | Refreshed according to the configured expiry |
+| Set catalogues | Refreshed according to the shorter of the configured catalogue and pricing expiry periods |
+| Application shell | Up to 50 resources |
+| Verified translated aliases | 30 days |
+| OCR resources (historical feature) | Separate Cache Storage, limited to 12 static files |
+
+Card images use the browser's HTTP cache. They are not systematically stored in IndexedDB, and offline image availability is not guaranteed. The **Refresh prices** action reloads owned printings in batches of 75.
+
+Clearing the catalogue cache never removes collection lots, preferences, or decks. Actual storage quotas depend on the browser. A request for persistent storage is available in Settings.
+
+### Local reset
+
+Settings includes an option to reset local data. The confirmation dialog offers a JSON export first and requires explicit confirmation before deletion.
+
+A transaction clears owned lots (including trade quantities), decks, the catalogue, API responses, and preferences. Stored tab state and in-memory query data are reset as well. The OCR cache is cleared when supported by the browser, but the static application shell is retained so onboarding can be displayed offline.
+
+Onboarding restarts after the reset. Other devices and any external provider account remain unaffected. Removing a provider API key locally does not revoke it at the provider.
+
+### Privacy and external services
+
+The application does not require an account, a client-side Cardmarket key, or any secret. Collection data and preferences remain in local IndexedDB. Publishing the repository does not expose visitors' browser databases.
+
+Never commit personal backups, tokens, or `.env` files containing secrets to the public repository.
+
+The application is local-first, not entirely network-free. Catalogue and pricing requests, Scryfall images and symbols, and exchange-rate lookups require external network access.
+
+Required domains:
+
+- `api.scryfall.com`
+- `cards.scryfall.io`
+- `svgs.scryfall.io`
+- `cdn.jsdelivr.net` (EUR-to-CHF exchange rates)
+
+There is no scraping, remote collection synchronisation, or official Cardmarket integration.
+
+## Photo capture and OCR (currently disabled)
+
+Camera capture, image import, optical character recognition (OCR), and the enhanced recognition mode are no longer accessible through the interface. No provider or API-key settings are displayed. The recognition modules remain in the source tree for possible future reactivation but are no longer imported by the active pages.
+
+The following describes the historical implementation, not functionality currently available to users.
+
+### Local recognition
+
+The base recognition mode accepted a camera capture or a JPEG, PNG, or WebP file, supplying the temporary image to Tesseract.js in a local Web Worker. No external recognition service or API key was required.
+
+Running `npm ci` executes `scripts/prepare-ocr.mjs`, which copies the worker, four WebAssembly core variants, and French and English language models from locked npm packages into the generated, Git-ignored directory `public/app/sotm/ocr/`. The production build includes them under `dist/app/sotm/ocr/`.
+
+These resources amount to approximately 21 MB in the compiled site. On first use, the browser loads only the core appropriate for the device and the two language models.
+
+The previous Add / Scan interface provided Name, Photo, and List modes, with Photo positioned before List. The recognition process displayed progress and could be cancelled. Its Web Worker terminated after completion or cancellation, and the camera stopped when leaving the photo mode.
+
+Images were not stored by šotm in IndexedDB, backups, or on a server. The optional enhanced mode transmitted only the selected photograph to its provider after explicit user confirmation.
+
+### Recognition workflow and limitations
+
+OCR proposed a card name and, when legible, a collector number and set code. Users could correct all extracted fields before submitting an explicit Scryfall search, selecting a printing, and confirming the addition manually.
+
+Recognition was fallible, especially with reflections, angled photographs, foil finishes, and alternate frames. The supplied models covered French and English, not Phyrexian script or every card language. Confidence scores represented the OCR engine's confidence in extracted text, not certainty about card identification. Enhanced-mode visual recognition also required manual review.
+
+Scryfall does not perform image recognition in this workflow: only validated text search fields were transmitted to it. Manual image cropping was not implemented.
+
+Previously loaded OCR resources were cached separately in production, allowing recognition to operate offline after an initial complete download. Personal photographs were never placed in that cache. Uncached Scryfall search results and catalogue images still required an internet connection. Clearing site data removed these resources along with the local collection.
+
+## Testing and validation
+
+### Automated checks
+
+`npm test` covers:
+
+- Lot constraints, trade quantities, and merge compatibility
+- Printing-level progress
+- Import validation and idempotent reimport
+- Data retention during cache cleanup
+- Missing prices and double-faced card images
+- API failures, pagination, and offline caching
+
+`npm run build` validates TypeScript types and generates the static deployment assets.
+
+### Recorded implementation validation
+
+The original implementation passed all 44 Vitest tests and the production build.
+
+A browser test using genuine Scryfall responses successfully loaded all 479 paper printings of *Phyrexia: All Will Be One* (ONE), including pagination and images; searched for `Elesh Norn set:one`; and refreshed prices via `/cards/collection`.
+
+The test also verified adding three copies, editing trade quantities, switching themes, exporting and reimporting without duplicates, mobile rendering without horizontal overflow, and offline reloads of the production build. No JavaScript exceptions were observed.
+
+The automated browser in the cloud development environment did not trust the proxy certificate. Live API tests therefore used a test-only adapter that relayed requests through `curl`, preserving TLS verification and system certificates. Responses came from Scryfall rather than fixtures. This adapter is not part of the application; production visitors use native browser `fetch` requests directly.
+
+Historical OCR testing successfully ran the actual engine on an unmodified image of Elesh Norn, identified the name, and verified manual correction and a live Scryfall search before explicit addition. Recognition was repeated successfully offline after reload. The tests also covered all three previous add modes, preference persistence, stopping a simulated camera, and deployment under `/PhyrexiaCodex/`.
+
+Physical camera capture on a phone or Mac was not tested and required a device and user permission.
+
+Following the disabling of photo capture, testing covered sets, live Scryfall search for Elesh Norn, both remaining add methods, and responsive layouts from 320 to 1,440 pixels wide. A reported Scryfall connection issue could not be reproduced in the development environment.
+
+## Credits and disclaimer
+
+Magic: The Gathering and its card artwork belong to Wizards of the Coast. Card data and images are provided by Scryfall.
+
+šotm is an independent application and is not affiliated with or endorsed by Wizards of the Coast or Scryfall.
